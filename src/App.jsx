@@ -1053,11 +1053,11 @@ function RecordDetail({ record, unitLabel, role, onBack, onRefresh, refreshing, 
         <DetailRow label="Acknowledgments" value={record.acknowledgments} />
         <DetailRow label="Attendance" value={record.attendance} />
 
+        {record.announcements && (<><Divider /><p className="text-xs font-mono uppercase tracking-wider text-[#5C6470] mb-2">Announcements</p><p className="text-sm text-[#232323] whitespace-pre-wrap">{record.announcements}</p></>)}
+
         <Divider />
         <DetailRow label="Opening Hymn" value={record.openingHymn} />
         <DetailRow label="Opening Prayer" value={record.openingPrayer} />
-
-        {record.announcements && (<><Divider /><p className="text-xs font-mono uppercase tracking-wider text-[#5C6470] mb-2">Announcements</p><p className="text-sm text-[#232323] whitespace-pre-wrap">{record.announcements}</p></>)}
 
         {record.ordinances.length > 0 && (<><Divider /><p className="text-xs font-mono uppercase tracking-wider text-[#5C6470] mb-2">Ordinances</p>
           {record.ordinances.map((o, i) => <p key={i} className="text-sm text-[#232323] mb-1">{o.type}: {o.name} — <span className="text-[#5C6470]">{o.details}</span></p>)}
