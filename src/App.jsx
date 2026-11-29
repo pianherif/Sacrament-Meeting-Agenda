@@ -513,7 +513,7 @@ export default function App() {
     setView("detail");
   }
 
-  const selected = records.find((r) => r.id === selectedId);
+  const selected = records.find((r) => String(r.id) === String(selectedId));
   const speakerNameOptions = Array.from(new Set(speakerRows.map((r) => r.speaker_name).filter(Boolean))).sort();
 
   if (!CONFIGURED) {
@@ -784,7 +784,7 @@ export default function App() {
             <p className="text-[#5C6470] text-sm italic">No records yet. Create the first entry.</p>
           ) : (
             <select
-              value={view === "detail" && selectedId ? selectedId : ""}
+              value={view === "detail" && selectedId ? String(selectedId) : ""}
               onChange={(e) => e.target.value && openDetail(e.target.value)}
               className="w-full rounded-sm bg-[#1d2f52] border border-[#2A3B5C] text-white text-sm px-2 py-2"
             >
