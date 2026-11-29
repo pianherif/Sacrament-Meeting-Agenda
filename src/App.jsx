@@ -26,6 +26,8 @@ const emptyRecord = () => ({
   announcements: "",
   ordinances: [{ type: "Baby Blessing", name: "", details: "" }],
   callings: [{ name: "", calling: "", action: "Sustained" }],
+  aaronicPriesthood: [{ name: "", office: "Deacon" }],
+  newMembers: "",
   sacramentHymn: "",
   speakersPart1: [{ name: "", topic: "" }],
   intermediateHymn: "",
@@ -85,6 +87,8 @@ function toDbRow(d, userId, unitId) {
     announcements: d.announcements,
     ordinances: d.ordinances.filter((o) => o.name),
     callings: d.callings.filter((c) => c.name),
+    aaronic_priesthood: d.aaronicPriesthood.filter((a) => a.name),
+    new_members: d.newMembers,
     sacrament_hymn: d.sacramentHymn,
     speakers_part1: d.speakersPart1.filter((s) => s.name),
     intermediate_hymn: d.intermediateHymn,
@@ -110,6 +114,8 @@ function fromDbRow(row) {
     announcements: row.announcements,
     ordinances: row.ordinances || [],
     callings: row.callings || [],
+    aaronicPriesthood: row.aaronic_priesthood || [],
+    newMembers: row.new_members || "",
     sacramentHymn: row.sacrament_hymn,
     speakersPart1: row.speakers_part1 || [],
     intermediateHymn: row.intermediate_hymn,
@@ -909,25 +915,11 @@ function MinutesForm({ draft, updateField, updateListItem, addListItem, removeLi
         </div>
       </Section>
 
+      <section className="bg-white rounded-sm border border-[#E3DECF] p-6 mb-5">
+        <h3 className="font-serif text-lg text-[#14213D] mb-4 border-b border-[#E3DECF] pb-2">Ward and Stake Business</h3>
       <RepeatingSection
-        title="Ordinances"
-        items={draft.ordinances}
-        onAdd={() => addListItem("ordinances", { type: "Baby Blessing", name: "", details: "" })}
-        onRemove={(i) => removeListItem("ordinances", i)}
-        onMove={(from, to) => moveListItem("ordinances", from, to)}
-        renderItem={(item, i) => (
-          <div className="grid sm:grid-cols-3 gap-3 flex-1">
-            <select value={item.type} onChange={(e) => updateListItem("ordinances", i, "type", e.target.value)} className={inputClass}>
-              <option>Baby Blessing</option><option>Baptism Confirmation</option><option>Priesthood Ordination</option><option>Other</option>
-            </select>
-            <input value={item.name} onChange={(e) => updateListItem("ordinances", i, "name", e.target.value)} placeholder="Name" className={inputClass} />
-            <input value={item.details} onChange={(e) => updateListItem("ordinances", i, "details", e.target.value)} placeholder="Details" className={inputClass} />
-          </div>
-        )}
-      />
-
-      <RepeatingSection
-        title="Callings Sustained / Released"
+        title="Callings Sustaining / Releasing"
+        nested
         items={draft.callings}
         onAdd={() => addListItem("callings", { name: "", calling: "", action: "Sustained" })}
         onRemove={(i) => removeListItem("callings", i)}
@@ -948,6 +940,46 @@ function MinutesForm({ draft, updateField, updateListItem, addListItem, removeLi
           <p><strong>Releasing:</strong> "[Name] has been released as [position]. Those who would like to express thanks for [his or her] service may show it by the uplifted hand."</p>
         </div>
       </RepeatingSection>
+
+      <RepeatingSection
+        title="Aaronic Priesthood - Presenting Names"
+        nested
+        items={draft.aaronicPriesthood}
+        onAdd={() => addListItem("aaronicPriesthood", { name: "", office: "Deacon" })}
+        onRemove={(i) => removeListItem("aaronicPriesthood", i)}
+        onMove={(from, to) => moveListItem("aaronicPriesthood", from, to)}
+        renderItem={(item, i) => (
+          <div className="grid sm:grid-cols-2 gap-3 flex-1">
+            <input value={item.name} onChange={(e) => updateListItem("aaronicPriesthood", i, "name", e.target.value)} placeholder="Name" className={inputClass} />
+            <select value={item.office} onChange={(e) => updateListItem("aaronicPriesthood", i, "office", e.target.value)} className={inputClass}>
+              <option>Deacon</option><option>Teacher</option><option>Priest</option>
+            </select>
+          </div>
+        )}
+      />
+
+      <div>
+        <h3 className="font-serif text-base text-[#14213D] border-b border-[#E3DECF] pb-2 mb-4">Recognize New Members</h3>
+        <AutoTextarea value={draft.newMembers} onChange={(e) => updateField("newMembers", e.target.value)} className={inputClass} minRows={6} />
+      </div>
+      </section>
+
+      <RepeatingSection
+        title="Ordinances"
+        items={draft.ordinances}
+        onAdd={() => addListItem("ordinances", { type: "Baby Blessing", name: "", details: "" })}
+        onRemove={(i) => removeListItem("ordinances", i)}
+        onMove={(from, to) => moveListItem("ordinances", from, to)}
+        renderItem={(item, i) => (
+          <div className="grid sm:grid-cols-3 gap-3 flex-1">
+            <select value={item.type} onChange={(e) => updateListItem("ordinances", i, "type", e.target.value)} className={inputClass}>
+              <option>Baby Blessing</option><option>Baptism Confirmation</option><option>Priesthood Ordination</option><option>Other</option>
+            </select>
+            <input value={item.name} onChange={(e) => updateListItem("ordinances", i, "name", e.target.value)} placeholder="Name" className={inputClass} />
+            <input value={item.details} onChange={(e) => updateListItem("ordinances", i, "details", e.target.value)} placeholder="Details" className={inputClass} />
+          </div>
+        )}
+      />
 
       <Section title="Sacrament">
         <Field label="Sacrament Hymn"><input value={draft.sacramentHymn} onChange={(e) => updateField("sacramentHymn", e.target.value)} list="hymn-options-list" className={inputClass} /></Field>
@@ -1016,7 +1048,7 @@ function Section({ title, children }) {
   );
 }
 
-function RepeatingSection({ title, items, onAdd, onRemove, onMove, renderItem, children }) {
+function RepeatingSection({ title, items, onAdd, onRemove, onMove, renderItem, children, nested }) {
   const containerRef = useRef(null);
   const dragRef = useRef(null);
   const [dragging, setDragging] = useState(null);
@@ -1041,9 +1073,9 @@ function RepeatingSection({ title, items, onAdd, onRemove, onMove, renderItem, c
   }
 
   return (
-    <section className="bg-white rounded-sm border border-[#E3DECF] p-6 mb-5">
+    <section className={nested ? "mb-6" : "bg-white rounded-sm border border-[#E3DECF] p-6 mb-5"}>
       <div className="flex items-center justify-between border-b border-[#E3DECF] pb-2 mb-4">
-        <h3 className="font-serif text-lg text-[#14213D]">{title}</h3>
+        <h3 className={nested ? "font-serif text-base text-[#14213D]" : "font-serif text-lg text-[#14213D]"}>{title}</h3>
         <button type="button" onClick={onAdd} className="text-[#B08D57] hover:text-[#8f7145] flex items-center gap-1 text-sm font-medium">
           <Plus className="w-4 h-4" /> Add
         </button>
@@ -1129,17 +1161,25 @@ function RecordDetail({ record, unitLabel, role, onBack, onRefresh, refreshing, 
         <DetailRow label="Opening Hymn" value={record.openingHymn} />
         <DetailRow label="Opening Prayer" value={record.openingPrayer} />
 
-        {record.ordinances.length > 0 && (<><Divider /><p className="text-xs font-mono uppercase tracking-wider text-[#5C6470] mb-2">Ordinances</p>
-          {record.ordinances.map((o, i) => <p key={i} className="text-sm text-[#232323] mb-1">{o.type}: {o.name} — <span className="text-[#5C6470]">{o.details}</span></p>)}
-        </>)}
-
-        {record.callings.length > 0 && (<><Divider /><p className="text-xs font-mono uppercase tracking-wider text-[#5C6470] mb-2">Callings Sustained / Released</p>
+        {(record.callings.length > 0 || record.aaronicPriesthood.length > 0 || record.newMembers) && (<>
+          <Divider />
+          <p className="font-serif text-lg text-[#14213D] mb-1">Ward and Stake Business</p>
+        {record.callings.length > 0 && (<><p className="text-xs font-mono uppercase tracking-wider text-[#5C6470] mb-2 mt-4">Callings Sustaining / Releasing</p>
           {record.callings.map((c, i) => <p key={i} className="text-sm text-[#232323] mb-1">{c.name} — {c.calling} ({c.action})</p>)}
           <div className="bg-[#EFEBE1] border border-[#D8D3C7] rounded-sm p-4 mt-3 text-sm text-[#5C6470]">
             <p className="font-mono text-xs uppercase tracking-wider text-[#5C6470] mb-2">Suggested script</p>
             <p className="mb-1.5"><strong>Sustaining:</strong> "[Name] has been called as [position]. Those in favor of sustaining [him or her] may show it by the uplifted hand. [Pause briefly.] Those opposed, if any, may also show it. [Pause briefly.]"</p>
             <p><strong>Releasing:</strong> "[Name] has been released as [position]. Those who would like to express thanks for [his or her] service may show it by the uplifted hand."</p>
           </div>
+        </>)}
+          {record.aaronicPriesthood.length > 0 && (<><p className="text-xs font-mono uppercase tracking-wider text-[#5C6470] mb-2 mt-4">Aaronic Priesthood - Presenting Names</p>
+            {record.aaronicPriesthood.map((a, i) => <p key={i} className="text-sm text-[#232323] mb-1">{a.name} — {a.office}</p>)}
+          </>)}
+          {record.newMembers && (<><p className="text-xs font-mono uppercase tracking-wider text-[#5C6470] mb-2 mt-4">Recognize New Members</p><p className="text-sm text-[#232323] whitespace-pre-wrap">{record.newMembers}</p></>)}
+        </>)}
+
+        {record.ordinances.length > 0 && (<><Divider /><p className="text-xs font-mono uppercase tracking-wider text-[#5C6470] mb-2">Ordinances</p>
+          {record.ordinances.map((o, i) => <p key={i} className="text-sm text-[#232323] mb-1">{o.type}: {o.name} — <span className="text-[#5C6470]">{o.details}</span></p>)}
         </>)}
 
         <Divider />
