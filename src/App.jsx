@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { BookOpen, LogIn, UserPlus, Plus, X, Stamp, Users, ChevronLeft, FileText, Trash2, Loader2, AlertTriangle, Download, Mic, ShieldCheck, Check, Settings, RefreshCw, LogOut } from "lucide-react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { BookOpen, LogIn, UserPlus, Plus, X, Stamp, Users, ChevronLeft, FileText, Trash2, Loader2, AlertTriangle, Download, Mic, ShieldCheck, Check, Settings, RefreshCw, LogOut, GripVertical } from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // 1) Create a free project at supabase.com
@@ -469,6 +469,15 @@ export default function App() {
   function addListItem(listName, blank) {
     setDraft((d) => ({ ...d, [listName]: [...d[listName], blank] }));
   }
+  function moveListItem(listName, from, to) {
+    setDraft((d) => {
+      const list = [...d[listName]];
+      if (to < 0 || to >= list.length || from === to) return d;
+      const [item] = list.splice(from, 1);
+      list.splice(to, 0, item);
+      return { ...d, [listName]: list };
+    });
+  }
   function removeListItem(listName, index) {
     setDraft((d) => {
       const list = d[listName].filter((_, i) => i !== index);
@@ -827,6 +836,7 @@ export default function App() {
             updateListItem={updateListItem}
             addListItem={addListItem}
             removeListItem={removeListItem}
+            moveListItem={moveListItem}
             onCancel={() => setView(editingId ? "detail" : "list")}
             onSave={saveRecord}
             saving={saving}
@@ -851,7 +861,7 @@ function Field({ label, children }) {
 
 const inputClass = "w-full border border-[#D8D3C7] rounded-sm px-3 py-2 bg-white text-[#232323] focus:outline-none focus:ring-2 focus:ring-[#B08D57] focus:border-transparent text-sm";
 
-function MinutesForm({ draft, updateField, updateListItem, addListItem, removeListItem, onCancel, onSave, saving, isEditing, speakerNames, hymns }) {
+function MinutesForm({ draft, updateField, updateListItem, addListItem, removeListItem, moveListItem, onCancel, onSave, saving, isEditing, speakerNames, hymns }) {
   function preventEnterSubmit(e) {
     if (e.key === "Enter" && e.target.tagName !== "TEXTAREA") {
       e.preventDefault();
@@ -889,7 +899,7 @@ function MinutesForm({ draft, updateField, updateListItem, addListItem, removeLi
       </Section>
 
       <Section title="Announcements">
-        <Field label="Announcements"><textarea value={draft.announcements} onChange={(e) => updateField("announcements", e.target.value)} className={inputClass} rows={3} /></Field>
+        <Field label="Announcements"><AutoTextarea value={draft.announcements} onChange={(e) => updateField("announcements", e.target.value)} className={inputClass} minRows={6} /></Field>
       </Section>
 
       <Section title="Opening">
@@ -904,6 +914,7 @@ function MinutesForm({ draft, updateField, updateListItem, addListItem, removeLi
         items={draft.ordinances}
         onAdd={() => addListItem("ordinances", { type: "Baby Blessing", name: "", details: "" })}
         onRemove={(i) => removeListItem("ordinances", i)}
+        onMove={(from, to) => moveListItem("ordinances", from, to)}
         renderItem={(item, i) => (
           <div className="grid sm:grid-cols-3 gap-3 flex-1">
             <select value={item.type} onChange={(e) => updateListItem("ordinances", i, "type", e.target.value)} className={inputClass}>
@@ -920,6 +931,7 @@ function MinutesForm({ draft, updateField, updateListItem, addListItem, removeLi
         items={draft.callings}
         onAdd={() => addListItem("callings", { name: "", calling: "", action: "Sustained" })}
         onRemove={(i) => removeListItem("callings", i)}
+        onMove={(from, to) => moveListItem("callings", from, to)}
         renderItem={(item, i) => (
           <div className="grid sm:grid-cols-3 gap-3 flex-1">
             <input value={item.name} onChange={(e) => updateListItem("callings", i, "name", e.target.value)} placeholder="Name" className={inputClass} />
@@ -946,6 +958,7 @@ function MinutesForm({ draft, updateField, updateListItem, addListItem, removeLi
         items={draft.speakersPart1}
         onAdd={() => addListItem("speakersPart1", { name: "", topic: "" })}
         onRemove={(i) => removeListItem("speakersPart1", i)}
+        onMove={(from, to) => moveListItem("speakersPart1", from, to)}
         renderItem={(item, i) => (
           <div className="grid sm:grid-cols-2 gap-3 flex-1">
             <input value={item.name} onChange={(e) => updateListItem("speakersPart1", i, "name", e.target.value)} placeholder="Speaker name" list="speaker-names-list" className={inputClass} />
@@ -963,6 +976,7 @@ function MinutesForm({ draft, updateField, updateListItem, addListItem, removeLi
         items={draft.speakersPart2}
         onAdd={() => addListItem("speakersPart2", { name: "", topic: "" })}
         onRemove={(i) => removeListItem("speakersPart2", i)}
+        onMove={(from, to) => moveListItem("speakersPart2", from, to)}
         renderItem={(item, i) => (
           <div className="grid sm:grid-cols-2 gap-3 flex-1">
             <input value={item.name} onChange={(e) => updateListItem("speakersPart2", i, "name", e.target.value)} placeholder="Speaker name" list="speaker-names-list" className={inputClass} />
@@ -979,7 +993,7 @@ function MinutesForm({ draft, updateField, updateListItem, addListItem, removeLi
       </Section>
 
       <Section title="Notes">
-        <Field label="Notes"><textarea value={draft.notes} onChange={(e) => updateField("notes", e.target.value)} className={inputClass} rows={3} /></Field>
+        <Field label="Notes"><AutoTextarea value={draft.notes} onChange={(e) => updateField("notes", e.target.value)} className={inputClass} minRows={6} /></Field>
       </Section>
 
       <div className="flex gap-3 pb-10">
@@ -1002,7 +1016,30 @@ function Section({ title, children }) {
   );
 }
 
-function RepeatingSection({ title, items, onAdd, onRemove, renderItem, children }) {
+function RepeatingSection({ title, items, onAdd, onRemove, onMove, renderItem, children }) {
+  const containerRef = useRef(null);
+  const dragRef = useRef(null);
+  const [dragging, setDragging] = useState(null);
+
+  function handleMove(e) {
+    if (dragRef.current === null || !containerRef.current) return;
+    const rows = containerRef.current.querySelectorAll("[data-row]");
+    let target = dragRef.current;
+    rows.forEach((row, k) => {
+      const r = row.getBoundingClientRect();
+      if (e.clientY >= r.top && e.clientY <= r.bottom) target = k;
+    });
+    if (target !== dragRef.current) {
+      onMove(dragRef.current, target);
+      dragRef.current = target;
+      setDragging(target);
+    }
+  }
+  function endDrag() {
+    dragRef.current = null;
+    setDragging(null);
+  }
+
   return (
     <section className="bg-white rounded-sm border border-[#E3DECF] p-6 mb-5">
       <div className="flex items-center justify-between border-b border-[#E3DECF] pb-2 mb-4">
@@ -1012,18 +1049,51 @@ function RepeatingSection({ title, items, onAdd, onRemove, renderItem, children 
         </button>
       </div>
       {children}
-      {items.map((item, i) => (
-        <div key={i} className="flex items-start gap-2 mb-3">
-          {renderItem(item, i)}
-          {items.length > 1 && (
-            <button type="button" onClick={() => onRemove(i)} className="text-[#B0473C] hover:text-[#8a3830] p-2 shrink-0" aria-label="Remove">
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-      ))}
+      <div ref={containerRef}>
+        {items.map((item, i) => (
+          <div key={i} data-row className={`flex items-start gap-2 mb-3 rounded-sm ${dragging === i ? "bg-[#F6F1E4] ring-1 ring-[#B08D57]" : ""}`}>
+            {onMove && items.length > 1 && (
+              <button
+                type="button"
+                aria-label="Drag to reorder"
+                title="Drag to reorder"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  dragRef.current = i;
+                  setDragging(i);
+                }}
+                onPointerMove={handleMove}
+                onPointerUp={endDrag}
+                onPointerCancel={endDrag}
+                style={{ touchAction: "none" }}
+                className="text-[#8B96A8] hover:text-[#14213D] p-2 shrink-0 cursor-grab active:cursor-grabbing"
+              >
+                <GripVertical className="w-4 h-4" />
+              </button>
+            )}
+            {renderItem(item, i)}
+            {items.length > 1 && (
+              <button type="button" onClick={() => onRemove(i)} className="text-[#B0473C] hover:text-[#8a3830] p-2 shrink-0" aria-label="Remove">
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
     </section>
   );
+}
+
+function AutoTextarea({ value, onChange, minRows = 6, className }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + "px";
+  }, [value]);
+  return <textarea ref={ref} value={value} onChange={onChange} rows={minRows} className={`${className} resize-none overflow-hidden`} />;
 }
 
 function RecordDetail({ record, unitLabel, role, onBack, onRefresh, refreshing, onDelete, onEdit }) {
