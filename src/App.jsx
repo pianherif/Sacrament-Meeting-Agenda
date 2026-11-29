@@ -879,9 +879,9 @@ function MinutesForm({ draft, updateField, updateListItem, addListItem, removeLi
       </datalist>
 
       <Section title="General">
-        <div className="grid sm:grid-cols-2 gap-x-4">
+        <div className="grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-4">
           <Field label="Meeting Date">
-            <input type="date" value={draft.meetingDate} onChange={(e) => updateField("meetingDate", e.target.value)} className={inputClass} required />
+            <input type="date" value={draft.meetingDate} onChange={(e) => updateField("meetingDate", e.target.value)} className={`${inputClass} min-w-0 max-w-full appearance-none [&::-webkit-date-and-time-value]:text-left`} required />
           </Field>
           <Field label="Attendance">
             <input type="number" value={draft.attendance} onChange={(e) => updateField("attendance", e.target.value)} className={inputClass} placeholder="e.g. 142" />
