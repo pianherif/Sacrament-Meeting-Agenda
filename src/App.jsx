@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { BookOpen, LogIn, UserPlus, Plus, X, Stamp, Users, ChevronLeft, FileText, Trash2, Loader2, AlertTriangle, Download, Mic, ShieldCheck, Check, Settings } from "lucide-react";
+import { BookOpen, LogIn, UserPlus, Plus, X, Stamp, Users, ChevronLeft, FileText, Trash2, Loader2, AlertTriangle, Download, Mic, ShieldCheck, Check, Settings, RefreshCw, LogOut } from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // 1) Create a free project at supabase.com
@@ -121,8 +121,45 @@ function fromDbRow(row) {
   };
 }
 
+const SESSION_KEY = "record-book-session";
+const SESSION_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+function loadStoredSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const { session, expiresAt } = JSON.parse(raw);
+    if (!session || !expiresAt || Date.now() >= expiresAt) {
+      localStorage.removeItem(SESSION_KEY);
+      return null;
+    }
+    return session;
+  } catch (e) {
+    return null;
+  }
+}
+
+function persistSession(s) {
+  try {
+    if (!s) { localStorage.removeItem(SESSION_KEY); return; }
+    let expiresAt = Date.now() + SESSION_TTL_MS;
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (raw) {
+      const prev = JSON.parse(raw);
+      if (prev.session && prev.session.token === s.token && prev.expiresAt > Date.now()) expiresAt = prev.expiresAt;
+    }
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ session: s, expiresAt }));
+  } catch (e) {
+    // storage unavailable
+  }
+}
+
 export default function App() {
-  const [session, setSession] = useState(null); // { token, userId, name, role, unitId, unitName, stakeName }
+  const [session, setSessionState] = useState(loadStoredSession); // { token, userId, name, role, unitId, unitName, stakeName }
+  const setSession = useCallback((s) => {
+    persistSession(s);
+    setSessionState(s);
+  }, []);
   const [authMode, setAuthMode] = useState("signin");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -218,6 +255,30 @@ export default function App() {
       loadHymns(session.token);
     }
   }, [session, loadRecords, loadSpeakerHistory, loadHymns]);
+
+  useEffect(() => {
+    if (!session) return;
+    const id = setInterval(() => {
+      if (!loadStoredSession()) {
+        setSessionState(null);
+        setView("list");
+      }
+    }, 30000);
+    return () => clearInterval(id);
+  }, [session]);
+
+  function signOut() {
+    setSession(null);
+    setView("list");
+    setRecords([]);
+    setSelectedId(null);
+  }
+
+  const refreshAll = useCallback(() => {
+    if (!session) return;
+    loadRecords(session.token);
+    loadSpeakerHistory(session.token);
+  }, [session, loadRecords, loadSpeakerHistory]);
 
   async function checkIsAdmin(token, userId) {
     try {
@@ -681,6 +742,9 @@ export default function App() {
           </div>
           <p className="text-xs text-[#8B96A8] font-mono">{session.name} · {session.role}</p>
           <p className="text-xs text-[#5C6470] font-mono mt-0.5">{session.unitName} · {session.stakeName}</p>
+          <button onClick={signOut} className="mt-3 text-xs text-[#8B96A8] hover:text-white flex items-center gap-1">
+            <LogOut className="w-3.5 h-3.5" /> Sign Out
+          </button>
         </div>
 
         <button onClick={startNew} className="mx-5 mt-5 mb-2 bg-[#B08D57] text-[#14213D] rounded-sm py-2.5 font-medium flex items-center justify-center gap-2 hover:bg-[#c29d68] transition-colors">
@@ -709,23 +773,29 @@ export default function App() {
           </button>
         )}
 
-        <div className="px-5 mt-2 mb-2 text-xs font-mono uppercase tracking-wider text-[#5C6470]">Index ({records.length})</div>
-        <div className="flex-1 overflow-y-auto px-3 pb-6">
-          {loadingRecords && <Loader2 className="w-4 h-4 animate-spin text-[#5C6470] mx-auto mt-2" />}
-          {!loadingRecords && records.length === 0 && <p className="text-[#5C6470] text-sm px-2 mt-2 italic">No records yet. Create the first entry.</p>}
-          {records.map((r) => {
-            const u = unitsById[r.unitId];
-            const unitLabel = u ? (u.abbreviation || u.name) : null;
-            return (
-              <button key={r.id} onClick={() => openDetail(r.id)} className={`w-full text-left px-3 py-2.5 rounded-sm mb-1 transition-colors ${selectedId === r.id && view === "detail" ? "bg-[#2A3B5C]" : "hover:bg-[#1d2f52]"}`}>
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs text-[#B08D57]">{recordNumber(r.id)}</span>
-                  <FileText className="w-3.5 h-3.5 text-[#5C6470]" />
-                </div>
-                <div className="text-sm mt-0.5">{r.meetingDate || "Undated"}{unitLabel ? ` · ${unitLabel}` : ""}</div>
-              </button>
-            );
-          })}
+        <div className="px-5 mt-2 mb-2 flex items-center justify-between text-xs font-mono uppercase tracking-wider text-[#5C6470]">
+          <span>Index ({records.length})</span>
+          <button onClick={refreshAll} disabled={loadingRecords} title="Refresh" className="hover:text-white disabled:opacity-50">
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingRecords ? "animate-spin" : ""}`} />
+          </button>
+        </div>
+        <div className="px-5 pb-6">
+          {!loadingRecords && records.length === 0 ? (
+            <p className="text-[#5C6470] text-sm italic">No records yet. Create the first entry.</p>
+          ) : (
+            <select
+              value={view === "detail" && selectedId ? selectedId : ""}
+              onChange={(e) => e.target.value && openDetail(e.target.value)}
+              className="w-full rounded-sm bg-[#1d2f52] border border-[#2A3B5C] text-white text-sm px-2 py-2"
+            >
+              <option value="">Select minutes…</option>
+              {[...records].sort((a, b) => (b.meetingDate || "").localeCompare(a.meetingDate || "")).map((r) => {
+                const u = unitsById[r.unitId];
+                const unitLabel = u ? (u.abbreviation || u.name) : null;
+                return <option key={r.id} value={r.id}>{recordNumber(r.id)} · {r.meetingDate || "Undated"}{unitLabel ? ` · ${unitLabel}` : ""}</option>;
+              })}
+            </select>
+          )}
         </div>
       </aside>
 
@@ -742,7 +812,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "detail" && selected && <RecordDetail record={selected} unitLabel={unitsById[selected.unitId] ? (unitsById[selected.unitId].abbreviation || unitsById[selected.unitId].name) : null} role={session.role} onBack={() => setView("list")} onDelete={deleteRecord} onEdit={() => startEdit(selected)} />}
+        {view === "detail" && selected && <RecordDetail record={selected} unitLabel={unitsById[selected.unitId] ? (unitsById[selected.unitId].abbreviation || unitsById[selected.unitId].name) : null} role={session.role} onBack={() => setView("list")} onRefresh={refreshAll} refreshing={loadingRecords} onDelete={deleteRecord} onEdit={() => startEdit(selected)} />}
 
         {view === "speakers" && <SpeakersView rows={speakerRows} loading={loadingSpeakers} onBack={() => setView("list")} />}
 
@@ -818,15 +888,15 @@ function MinutesForm({ draft, updateField, updateListItem, addListItem, removeLi
         </Field>
       </Section>
 
+      <Section title="Announcements">
+        <Field label="Announcements"><textarea value={draft.announcements} onChange={(e) => updateField("announcements", e.target.value)} className={inputClass} rows={3} /></Field>
+      </Section>
+
       <Section title="Opening">
         <div className="grid sm:grid-cols-2 gap-x-4">
           <Field label="Opening Hymn"><input value={draft.openingHymn} onChange={(e) => updateField("openingHymn", e.target.value)} list="hymn-options-list" className={inputClass} /></Field>
           <Field label="Opening Prayer"><input value={draft.openingPrayer} onChange={(e) => updateField("openingPrayer", e.target.value)} className={inputClass} /></Field>
         </div>
-      </Section>
-
-      <Section title="Announcements">
-        <Field label="Announcements"><textarea value={draft.announcements} onChange={(e) => updateField("announcements", e.target.value)} className={inputClass} rows={3} /></Field>
       </Section>
 
       <RepeatingSection
@@ -862,8 +932,8 @@ function MinutesForm({ draft, updateField, updateListItem, addListItem, removeLi
       >
         <div className="bg-[#EFEBE1] border border-[#D8D3C7] rounded-sm p-4 mb-4 text-sm text-[#5C6470]">
           <p className="font-mono text-xs uppercase tracking-wider text-[#5C6470] mb-2">Suggested script</p>
-          <p className="mb-1.5"><strong>Sustaining:</strong> "It is proposed that we sustain [name] as [calling]. All in favor, please manifest it. Those opposed, if any, may manifest it by the same sign."</p>
-          <p><strong>Releasing:</strong> "It is proposed that we release [name] as [calling], with a vote of thanks for the service rendered. All in favor, please manifest it."</p>
+          <p className="mb-1.5"><strong>Sustaining:</strong> "[Name] has been called as [position]. Those in favor of sustaining [him or her] may show it by the uplifted hand. [Pause briefly.] Those opposed, if any, may also show it. [Pause briefly.]"</p>
+          <p><strong>Releasing:</strong> "[Name] has been released as [position]. Those who would like to express thanks for [his or her] service may show it by the uplifted hand."</p>
         </div>
       </RepeatingSection>
 
@@ -956,13 +1026,18 @@ function RepeatingSection({ title, items, onAdd, onRemove, renderItem, children 
   );
 }
 
-function RecordDetail({ record, unitLabel, role, onBack, onDelete, onEdit }) {
+function RecordDetail({ record, unitLabel, role, onBack, onRefresh, refreshing, onDelete, onEdit }) {
   const canEdit = role !== "Stake Admin";
   return (
     <div className="max-w-2xl">
-      <button onClick={onBack} className="text-[#5C6470] flex items-center gap-1 mb-6 hover:text-[#14213D] text-sm">
-        <ChevronLeft className="w-4 h-4" /> Back to index
-      </button>
+      <div className="flex items-center justify-between mb-6">
+        <button onClick={onBack} className="text-[#5C6470] flex items-center gap-1 hover:text-[#14213D] text-sm">
+          <ChevronLeft className="w-4 h-4" /> Back to index
+        </button>
+        <button onClick={onRefresh} disabled={refreshing} className="text-[#5C6470] flex items-center gap-1 hover:text-[#14213D] text-sm disabled:opacity-50">
+          <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} /> Refresh
+        </button>
+      </div>
 
       <div className="bg-white rounded-sm border border-[#E3DECF] p-8 relative">
         <div className="absolute top-6 right-6 flex flex-col items-center opacity-80 rotate-6 select-none">
@@ -982,7 +1057,7 @@ function RecordDetail({ record, unitLabel, role, onBack, onDelete, onEdit }) {
         <DetailRow label="Opening Hymn" value={record.openingHymn} />
         <DetailRow label="Opening Prayer" value={record.openingPrayer} />
 
-        {record.announcements && (<><Divider /><p className="text-xs font-mono uppercase tracking-wider text-[#5C6470] mb-2">Announcements</p><p className="text-sm text-[#232323]">{record.announcements}</p></>)}
+        {record.announcements && (<><Divider /><p className="text-xs font-mono uppercase tracking-wider text-[#5C6470] mb-2">Announcements</p><p className="text-sm text-[#232323] whitespace-pre-wrap">{record.announcements}</p></>)}
 
         {record.ordinances.length > 0 && (<><Divider /><p className="text-xs font-mono uppercase tracking-wider text-[#5C6470] mb-2">Ordinances</p>
           {record.ordinances.map((o, i) => <p key={i} className="text-sm text-[#232323] mb-1">{o.type}: {o.name} — <span className="text-[#5C6470]">{o.details}</span></p>)}
@@ -992,8 +1067,8 @@ function RecordDetail({ record, unitLabel, role, onBack, onDelete, onEdit }) {
           {record.callings.map((c, i) => <p key={i} className="text-sm text-[#232323] mb-1">{c.name} — {c.calling} ({c.action})</p>)}
           <div className="bg-[#EFEBE1] border border-[#D8D3C7] rounded-sm p-4 mt-3 text-sm text-[#5C6470]">
             <p className="font-mono text-xs uppercase tracking-wider text-[#5C6470] mb-2">Suggested script</p>
-            <p className="mb-1.5"><strong>Sustaining:</strong> "It is proposed that we sustain [name] as [calling]. All in favor, please manifest it. Those opposed, if any, may manifest it by the same sign."</p>
-            <p><strong>Releasing:</strong> "It is proposed that we release [name] as [calling], with a vote of thanks for the service rendered. All in favor, please manifest it."</p>
+            <p className="mb-1.5"><strong>Sustaining:</strong> "[Name] has been called as [position]. Those in favor of sustaining [him or her] may show it by the uplifted hand. [Pause briefly.] Those opposed, if any, may also show it. [Pause briefly.]"</p>
+            <p><strong>Releasing:</strong> "[Name] has been released as [position]. Those who would like to express thanks for [his or her] service may show it by the uplifted hand."</p>
           </div>
         </>)}
 
@@ -1015,7 +1090,7 @@ function RecordDetail({ record, unitLabel, role, onBack, onDelete, onEdit }) {
         <DetailRow label="Closing Hymn" value={record.closingHymn} />
         <DetailRow label="Closing Prayer" value={record.closingPrayer} />
 
-        {record.notes && (<><Divider /><p className="text-xs font-mono uppercase tracking-wider text-[#5C6470] mb-2">Notes</p><p className="text-sm text-[#232323]">{record.notes}</p></>)}
+        {record.notes && (<><Divider /><p className="text-xs font-mono uppercase tracking-wider text-[#5C6470] mb-2">Notes</p><p className="text-sm text-[#232323] whitespace-pre-wrap">{record.notes}</p></>)}
 
         <Divider />
         <p className="text-xs text-[#5C6470]">Recorded by {record.createdBy}</p>
